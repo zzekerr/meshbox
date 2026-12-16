@@ -4,6 +4,10 @@
 
 Comes with a few shapes, or load your own `.obj` / `.stl`. Runs at 60 fps at 1080p.
 
+![screenshot](images/print.png)
+
+![meshbox](images/meshbox.gif)
+
 ## Controls
 
 **Mouse**
