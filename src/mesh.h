@@ -19,6 +19,7 @@ Mesh mesh_torus(void);
 Mesh mesh_sphere(void);
 Mesh mesh_cube(void);
 int mesh_load(Mesh *m, const char *path);
+void gltf_load(Mesh *m, const char *path);
 void mesh_free(Mesh *m);
 
 #endif

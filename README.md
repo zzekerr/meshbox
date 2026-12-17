@@ -2,7 +2,7 @@
 
 3D software renderer in C. Win32 only, no libs, no GPU.
 
-Comes with a few shapes, or load your own `.obj` / `.stl`. Runs at 60 fps at 1080p.
+Comes with a few shapes, or load your own `.obj`, `.stl` or `.gltf` / `.glb`. Runs at 60 fps at 1080p.
 
 ![screenshot](images/print.png)
 
@@ -41,7 +41,7 @@ You can also pass a file: `meshbox.exe model.obj`
 Needs Visual Studio with C++. From the x64 Native Tools Command Prompt:
 
 ```bat
-cl /O2 /fp:fast /Fe:meshbox.exe src\main.c src\render.c src\mesh.c user32.lib gdi32.lib winmm.lib shell32.lib comdlg32.lib dwmapi.lib uxtheme.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED
+cl /O2 /fp:fast /Fe:meshbox.exe src\main.c src\render.c src\mesh.c src\gltf.c user32.lib gdi32.lib winmm.lib shell32.lib comdlg32.lib dwmapi.lib uxtheme.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED
 meshbox.exe
 ```
 

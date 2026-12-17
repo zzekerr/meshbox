@@ -325,16 +325,20 @@ static void read_stl(Builder *out, FILE *file)
 
 int mesh_load(Mesh *out, const char *path)
 {
-    FILE *file = fopen(path, "rb");
-    if (!file)
-        return 0;
     Builder b = {0};
     const char *dot = strrchr(path, '.');
-    if (dot && _stricmp(dot, ".stl") == 0)
-        read_stl(&b, file);
-    else
-        read_obj(&b, file);
-    fclose(file);
+    if (dot && (_stricmp(dot, ".gltf") == 0 || _stricmp(dot, ".glb") == 0)) {
+        gltf_load(&b.m, path);
+    } else {
+        FILE *file = fopen(path, "rb");
+        if (!file)
+            return 0;
+        if (dot && _stricmp(dot, ".stl") == 0)
+            read_stl(&b, file);
+        else
+            read_obj(&b, file);
+        fclose(file);
+    }
     Mesh m = b.m;
     if (m.ni == 0) {
         mesh_free(&m);

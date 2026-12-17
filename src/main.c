@@ -122,7 +122,7 @@ static void open_file(HWND window)
     char path[MAX_PATH] = "";
     OPENFILENAMEA ofn = {sizeof ofn};
     ofn.hwndOwner = window;
-    ofn.lpstrFilter = "3D models (*.obj, *.stl)\0*.obj;*.stl\0All files\0*.*\0";
+    ofn.lpstrFilter = "3D models (*.obj, *.stl, *.gltf, *.glb)\0*.obj;*.stl;*.gltf;*.glb\0All files\0*.*\0";
     ofn.lpstrFile = path;
     ofn.nMaxFile = MAX_PATH;
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
