@@ -30,6 +30,7 @@ Comes with a few shapes, or load your own `.obj`, `.stl` or `.gltf` / `.glb`. Ru
 | 2 | wireframe |
 | 3 | normals |
 | T | checker texture on/off |
+| C | cycle model color |
 | A | antialiasing on/off |
 | Space | pause the rotation |
 | F11 / F | fullscreen |

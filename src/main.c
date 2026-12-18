@@ -24,7 +24,7 @@ static int width, height;
 static BITMAPINFO bmi;
 
 static Mesh shapes[SHAPES + 1];
-static int shape, loaded;
+static int shape, loaded, color_offset;
 static HWND picker;
 static HBRUSH dark;
 static char loaded_name[64], note[96];
@@ -65,7 +65,7 @@ static void draw(void)
         return;
     view.eye = add(view.target, mul(vec(cosf(pitch) * sinf(yaw), sinf(pitch),
                                         cosf(pitch) * cosf(yaw)), dist));
-    view.color = colors[shape];
+    view.color = colors[(shape + color_offset) % (SHAPES + 1)];
     mat4 model = matmul(rotate_y(spin), rotate_x(spin * 0.37f));
     tri_count = render(pixels, width, height, &view, &shapes[shape], &model);
 }
@@ -188,6 +188,9 @@ static void key(HWND window, WPARAM code)
         yaw = 0.6f;
         pitch = 0.35f;
         dist = 4.5f;
+        break;
+    case 'C':
+        color_offset = (color_offset + 1) % (SHAPES + 1);
         break;
     case VK_TAB:
         shape = (shape + 1) % (loaded ? SHAPES + 1 : SHAPES);
