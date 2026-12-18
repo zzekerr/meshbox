@@ -74,8 +74,8 @@ static void update_title(HWND window)
 {
     static const char *modes[] = {"shaded", "wireframe", "normals"};
     char title[200];
-    snprintf(title, sizeof title, "meshbox  |  %d fps  |  %d tris  |  %s%s%s%s%s", fps,
-             tri_count, modes[view.mode], view.aa ? "  |  aa" : "",
+    snprintf(title, sizeof title, "meshbox  |  %d fps  |  %d tris  |  %d verts  |  %s%s%s%s%s", fps,
+             tri_count, shapes[shape].nv, modes[view.mode], view.aa ? "  |  aa" : "",
              view.textured ? "  |  texture" : "", paused ? "  |  paused" : "",
              shape == SHAPES ? "  |  " : "");
     if (shape == SHAPES)
