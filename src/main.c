@@ -184,6 +184,11 @@ static void key(HWND window, WPARAM code)
     case VK_SPACE:
         paused = !paused;
         break;
+    case 'R':
+        yaw = 0.6f;
+        pitch = 0.35f;
+        dist = 4.5f;
+        break;
     case VK_TAB:
         shape = (shape + 1) % (loaded ? SHAPES + 1 : SHAPES);
         SendMessageA(picker, CB_SETCURSEL, shape, 0);

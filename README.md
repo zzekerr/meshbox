@@ -16,6 +16,7 @@ Comes with a few shapes, or load your own `.obj`, `.stl` or `.gltf` / `.glb`. Ru
 | --- | --- |
 | Left drag | orbit the camera |
 | Wheel | zoom |
+| R | reset the camera |
 | Menu (top left) | pick a shape or open a file |
 | Drop a file | load it |
 
