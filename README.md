@@ -43,10 +43,10 @@ You can also pass a file: `meshbox.exe model.obj`
 Needs Visual Studio with C++. From the x64 Native Tools Command Prompt:
 
 ```bat
-cl /O2 /fp:fast /Fe:meshbox.exe src\main.c src\render.c src\mesh.c src\gltf.c user32.lib gdi32.lib winmm.lib shell32.lib comdlg32.lib dwmapi.lib uxtheme.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED
+cl /O2 /fp:fast /Fe:meshbox.exe src\main.c src\render.c src\mesh.c src\gltf.c user32.lib gdi32.lib winmm.lib shell32.lib comdlg32.lib dwmapi.lib uxtheme.lib windowscodecs.lib ole32.lib /link /SUBSYSTEM:WINDOWS /MANIFEST:EMBED
 meshbox.exe
 ```
 
 ## How it works
 
-Edge functions + depth buffer, near plane clipping, perspective correct uv. Blinn-Phong per pixel. The floor is a ray hit per pixel instead of triangles, and the shadow is the mesh squashed onto it along the light. 2x2 AA, only shaded on edges. SSE2 and a small thread pool.
+Edge functions + depth buffer, near plane clipping, perspective correct uv. Blinn-Phong per pixel. glTF colors and textures, PNG/JPEG decoded with WIC. The floor is a ray hit per pixel instead of triangles, and the shadow is the mesh squashed onto it along the light. 2x2 AA, only shaded on edges. SSE2 and a small thread pool.

@@ -18,7 +18,7 @@ static void *grow(void *p, int *cap, int need, size_t size)
 
 static Mesh grid(int nu, int nv)
 {
-    Mesh m;
+    Mesh m = {0};
     m.nv = (nu + 1) * (nv + 1);
     m.ni = nu * nv * 6;
     m.v = malloc(m.nv * sizeof *m.v);
@@ -153,7 +153,7 @@ Mesh mesh_cube(void)
 {
     static vec3 dirs[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     static float corners[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
-    Mesh m;
+    Mesh m = {0};
     m.nv = 24;
     m.ni = 36;
     m.v = malloc(m.nv * sizeof *m.v);
@@ -355,7 +355,11 @@ void mesh_free(Mesh *m)
 {
     free(m->v);
     free(m->idx);
-    m->v = NULL;
-    m->idx = NULL;
-    m->nv = m->ni = 0;
+    free(m->mat);
+    free(m->mats);
+    for (int i = 0; i < m->ntex; i++)
+        free(m->texs[i].px);
+    free(m->texs);
+    Mesh empty = {0};
+    *m = empty;
 }

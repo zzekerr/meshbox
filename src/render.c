@@ -97,7 +97,7 @@ typedef struct {
 typedef struct {
     Point p[3];
     float inv, l0, l1, l2;
-    int x0, y0, x1, y1;
+    int x0, y0, x1, y1, mat;
 } Tri;
 
 typedef struct {
@@ -228,7 +228,7 @@ static float span(Point *a, Point *b)
     return 1 / (sqrtf((b->x - a->x) * (b->x - a->x) + (b->y - a->y) * (b->y - a->y)) * scale);
 }
 
-static void push_tri(Batch *out, Point a, Point b, Point c)
+static void push_tri(Batch *out, Point a, Point b, Point c, int mat)
 {
     float area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
     if (fabsf(area) < 1e-6f)
@@ -251,6 +251,7 @@ static void push_tri(Batch *out, Point a, Point b, Point c)
     t.l0 = span(&b, &c);
     t.l1 = span(&c, &a);
     t.l2 = span(&a, &b);
+    t.mat = mat;
     out->tris[out->tri_count++] = t;
     for (int n = t.y0 / band_rows; n <= t.y1 / band_rows; n++)
         out->tri_at[n]++;
@@ -288,6 +289,7 @@ static void setup(void *unused, int j)
     memset(out->shadow_at, 0, band_count * sizeof *out->shadow_at);
     for (int k = (int)((long long)total * j / threads) * 3; k < end; k += 3) {
         int idx[3] = {mesh->idx[k], mesh->idx[k + 1], mesh->idx[k + 2]};
+        int mat = mesh->mat ? mesh->mat[k / 3] : -1;
         Corner *c[3] = {&corners[idx[0]], &corners[idx[1]], &corners[idx[2]]};
         vec3 face = cross(sub(c[1]->p, c[0]->p), sub(c[2]->p, c[0]->p));
         Clip in[3], res[4];
@@ -318,12 +320,12 @@ static void setup(void *unused, int j)
             in[i] = r;
         }
         if (in[0].w >= CLOSE && in[1].w >= CLOSE && in[2].w >= CLOSE) {
-            push_tri(out, project(&in[0]), project(&in[1]), project(&in[2]));
+            push_tri(out, project(&in[0]), project(&in[1]), project(&in[2]), mat);
             continue;
         }
         count = clip_near(in, 3, res);
         for (int i = 2; i < count; i++)
-            push_tri(out, project(&res[0]), project(&res[i - 1]), project(&res[i]));
+            push_tri(out, project(&res[0]), project(&res[i - 1]), project(&res[i]), mat);
     }
 }
 
@@ -536,6 +538,40 @@ static float fract(float x)
     return x - (float)(i - (x < i));
 }
 
+static int wrap(int i, int size, int mode)
+{
+    if (mode == CLAMP)
+        return i < 0 ? 0 : i >= size ? size - 1 : i;
+    if (mode == MIRROR) {
+        i %= size * 2;
+        if (i < 0)
+            i += size * 2;
+        return i < size ? i : size * 2 - 1 - i;
+    }
+    i %= size;
+    return i < 0 ? i + size : i;
+}
+
+static vec3 texel(Texture *t, int x, int y)
+{
+    unsigned char *p = t->px + ((size_t)y * t->w + x) * 4;
+    return vec(p[0] / 255.0f, p[1] / 255.0f, p[2] / 255.0f);
+}
+
+// bilinear
+static vec3 lookup(Texture *t, float u, float v)
+{
+    float x = clamp(u, -1e4f, 1e4f) * t->w - 0.5f;
+    float y = clamp(1 - v, -1e4f, 1e4f) * t->h - 0.5f;
+    int x0 = (int)floorf(x), y0 = (int)floorf(y);
+    float tx = x - x0, ty = y - y0;
+    int xa = wrap(x0, t->w, t->wrap_s), xb = wrap(x0 + 1, t->w, t->wrap_s);
+    int ya = wrap(y0, t->h, t->wrap_t), yb = wrap(y0 + 1, t->h, t->wrap_t);
+    vec3 top = mix(texel(t, xa, ya), texel(t, xb, ya), tx);
+    vec3 bottom = mix(texel(t, xa, yb), texel(t, xb, yb), tx);
+    return mix(top, bottom, ty);
+}
+
 static vec3 surface(int id, float w1, float w2, float lines, Row *r)
 {
     Tri *t = &tris[id];
@@ -555,6 +591,15 @@ static vec3 surface(int id, float w1, float w2, float lines, Row *r)
         float diff = fmaxf(dot(n, l), 0);
         float amb = n.y * 0.5f + 0.5f;
         vec3 albedo = view->color;
+        Material *mat = t->mat >= 0 ? &mesh->mats[t->mat] : NULL;
+        if (mat && mat->set) {
+            albedo = mat->color;
+            Texture *tex = mat->tex >= 0 ? &mesh->texs[mat->tex] : NULL;
+            if (tex && tex->px) {
+                vec3 col = lookup(tex, a[6], a[7]);
+                albedo = vec(albedo.x * col.x, albedo.y * col.y, albedo.z * col.z);
+            }
+        }
         if (view->textured && fract(a[6] * 2) < 0.5f != fract(a[7] * 2) < 0.5f)
             albedo = mul(albedo, 0.55f);
         float h = fmaxf(dot(n, normalize(add(l, v))), 0);

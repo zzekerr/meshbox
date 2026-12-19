@@ -8,10 +8,26 @@ typedef struct {
     float u, v;
 } Vertex;
 
+#define REPEAT 10497
+#define CLAMP 33071
+#define MIRROR 33648
+
+typedef struct {
+    unsigned char *px;
+    int w, h, wrap_s, wrap_t;
+} Texture;
+
+typedef struct {
+    vec3 color;
+    int tex, set;
+} Material;
+
 typedef struct {
     Vertex *v;
-    int *idx;
-    int nv, ni;
+    int *idx, *mat;
+    Material *mats;
+    Texture *texs;
+    int nv, ni, nmat, ntex;
 } Mesh;
 
 Mesh mesh_knot(void);

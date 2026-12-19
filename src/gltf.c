@@ -1,6 +1,10 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include "mesh.h"
 
+#define COBJMACROS
+#include <windows.h>
+#include <wincodec.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -227,6 +231,133 @@ static Buf load_buffer(Gltf *g, int t, const char *dir, Buf bin)
     return b;
 }
 
+static int image(Gltf *g, int index, const char *dir, Buf *own, Buf *out)
+{
+    int t = item(g, field(g, 0, "images"), index);
+    if (t < 0)
+        return 0;
+    if (field(g, t, "uri") >= 0) {
+        Buf none = {0};
+        *own = *out = load_buffer(g, t, dir, none);
+        return out->p && out->n;
+    }
+    int view = item(g, field(g, 0, "bufferViews"), inum(g, t, "bufferView", -1));
+    int buf = inum(g, view, "buffer", -1);
+    long long at = inum(g, view, "byteOffset", 0), len = inum(g, view, "byteLength", 0);
+    if (view < 0 || buf < 0 || buf >= g->nbufs || !g->bufs[buf].p || at < 0 || len <= 0 ||
+        at + len > (long long)g->bufs[buf].n)
+        return 0;
+    out->p = g->bufs[buf].p + at;
+    out->n = (size_t)len;
+    return 1;
+}
+
+static void decode(Buf in, Texture *tex)
+{
+    if (!in.p || !in.n || in.n > 0xffffffffu)
+        return;
+    HRESULT init = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    if (FAILED(init) && init != RPC_E_CHANGED_MODE)
+        return;
+    IWICImagingFactory *wic = NULL;
+    IWICStream *stream = NULL;
+    IWICBitmapDecoder *dec = NULL;
+    IWICBitmapFrameDecode *frame = NULL;
+    IWICFormatConverter *conv = NULL;
+    HRESULT hr = CoCreateInstance(&CLSID_WICImagingFactory, NULL, CLSCTX_INPROC_SERVER,
+                                  &IID_IWICImagingFactory, (void **)&wic);
+    if (SUCCEEDED(hr))
+        hr = IWICImagingFactory_CreateStream(wic, &stream);
+    if (SUCCEEDED(hr))
+        hr = IWICStream_InitializeFromMemory(stream, in.p, (DWORD)in.n);
+    if (SUCCEEDED(hr))
+        hr = IWICImagingFactory_CreateDecoderFromStream(wic, (IStream *)stream, NULL,
+                                                        WICDecodeMetadataCacheOnLoad, &dec);
+    if (SUCCEEDED(hr))
+        hr = IWICBitmapDecoder_GetFrame(dec, 0, &frame);
+    if (SUCCEEDED(hr))
+        hr = IWICImagingFactory_CreateFormatConverter(wic, &conv);
+    if (SUCCEEDED(hr))
+        hr = IWICFormatConverter_Initialize(conv, (IWICBitmapSource *)frame,
+                                            &GUID_WICPixelFormat32bppRGBA,
+                                            WICBitmapDitherTypeNone, NULL, 0,
+                                            WICBitmapPaletteTypeCustom);
+    UINT w = 0, h = 0;
+    if (SUCCEEDED(hr))
+        hr = IWICBitmapSource_GetSize((IWICBitmapSource *)conv, &w, &h);
+    if (SUCCEEDED(hr) && w && h && w <= 16384 && h <= 16384 && (size_t)w * h <= 1 << 24) {
+        tex->px = malloc((size_t)w * h * 4);
+        if (tex->px && SUCCEEDED(IWICBitmapSource_CopyPixels((IWICBitmapSource *)conv, NULL,
+                                                             w * 4, w * h * 4, tex->px))) {
+            tex->w = w;
+            tex->h = h;
+        } else {
+            free(tex->px);
+            tex->px = NULL;
+        }
+    }
+    if (conv)
+        IWICFormatConverter_Release(conv);
+    if (frame)
+        IWICBitmapFrameDecode_Release(frame);
+    if (dec)
+        IWICBitmapDecoder_Release(dec);
+    if (stream)
+        IWICStream_Release(stream);
+    if (wic)
+        IWICImagingFactory_Release(wic);
+    if (SUCCEEDED(init))
+        CoUninitialize();
+}
+
+static void read_textures(Gltf *g, const char *dir)
+{
+    int list = field(g, 0, "textures");
+    int n = list >= 0 ? g->t[list].size : 0;
+    Mesh *m = g->m;
+    if (!n || !(m->texs = calloc(n, sizeof *m->texs)))
+        return;
+    m->ntex = n;
+    for (int i = 0; i < n; i++) {
+        int t = item(g, list, i);
+        int sampler = item(g, field(g, 0, "samplers"), inum(g, t, "sampler", -1));
+        m->texs[i].wrap_s = inum(g, sampler, "wrapS", REPEAT);
+        m->texs[i].wrap_t = inum(g, sampler, "wrapT", REPEAT);
+        Buf own = {0}, data = {0};
+        if (image(g, inum(g, t, "source", -1), dir, &own, &data))
+            decode(data, &m->texs[i]);
+        free(own.p);
+    }
+}
+
+static void read_materials(Gltf *g)
+{
+    int list = field(g, 0, "materials");
+    int n = list >= 0 ? g->t[list].size : 0;
+    Mesh *m = g->m;
+    if (!n || !(m->mats = calloc(n, sizeof *m->mats)))
+        return;
+    m->nmat = n;
+    for (int i = 0; i < n; i++) {
+        int pbr = field(g, item(g, list, i), "pbrMetallicRoughness");
+        Material *mat = &m->mats[i];
+        mat->color = vec(1, 1, 1);
+        mat->tex = -1;
+        int c = field(g, pbr, "baseColorFactor");
+        if (c >= 0 && g->t[c].type == '[' && g->t[c].size >= 3) {
+            mat->color = vec((float)num(g, item(g, c, 0), 1), (float)num(g, item(g, c, 1), 1),
+                             (float)num(g, item(g, c, 2), 1));
+            mat->set = 1;
+        }
+        int info = field(g, pbr, "baseColorTexture");
+        int tex = inum(g, info, "index", -1);
+        if (info >= 0 && inum(g, info, "texCoord", 0) == 0 && tex >= 0 && tex < m->ntex) {
+            mat->tex = tex;
+            mat->set = 1;
+        }
+    }
+}
+
 static int accessor(Gltf *g, int index, Acc *a)
 {
     int t = item(g, field(g, 0, "accessors"), index);
@@ -305,7 +436,10 @@ static int add_space(Mesh *m, int nv, int ni)
     int *idx = realloc(m->idx, (size_t)(m->ni + ni) * sizeof *idx);
     if (idx)
         m->idx = idx;
-    return v && idx;
+    int *mat = realloc(m->mat, (size_t)(m->ni + ni) / 3 * sizeof *mat);
+    if (mat)
+        m->mat = mat;
+    return v && idx && mat;
 }
 
 static void primitive(Gltf *g, int prim, mat4 *m)
@@ -321,6 +455,9 @@ static void primitive(Gltf *g, int prim, mat4 *m)
                  uv.count >= pos.count;
     int has_i = accessor(g, inum(g, prim, "indices", -1), &idx) && idx.comps == 1 &&
                 idx.type != 5126;
+    int mat = inum(g, prim, "material", -1);
+    if (mat >= g->m->nmat)
+        mat = -1;
     int n = has_i ? idx.count : pos.count;
     n -= n % 3;
     Mesh *out = g->m;
@@ -344,6 +481,7 @@ static void primitive(Gltf *g, int prim, mat4 *m)
         if (c[0] >= top || c[1] >= top || c[2] >= top)
             continue;
         if (has_n) {
+            out->mat[out->ni / 3] = mat;
             for (int j = 0; j < 3; j++)
                 out->idx[out->ni++] = base + c[j];
             continue;
@@ -356,6 +494,7 @@ static void primitive(Gltf *g, int prim, mat4 *m)
             v[j].v = has_uv ? 1 - comp(&uv, c[j], 1) : 0;
         }
         vec3 f = cross(sub(v[1].p, v[0].p), sub(v[2].p, v[0].p));
+        out->mat[out->ni / 3] = mat;
         for (int j = 0; j < 3; j++) {
             v[j].n = f;
             out->idx[out->ni++] = out->nv++;
@@ -457,6 +596,8 @@ void gltf_load(Mesh *out, const char *path)
         for (int i = 0; i < g.nbufs; i++)
             g.bufs[i] = load_buffer(&g, item(&g, bufs, i), dir, i == 0 ? bin : none);
         g.m = out;
+        read_textures(&g, dir);
+        read_materials(&g);
         mat4 id = identity();
         int scene = item(&g, field(&g, 0, "scenes"), inum(&g, 0, "scene", 0));
         int roots = field(&g, scene, "nodes");
