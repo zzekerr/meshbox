@@ -50,3 +50,7 @@ meshbox.exe
 ## How it works
 
 Edge functions + depth buffer, near plane clipping, perspective correct uv. Blinn-Phong per pixel. glTF colors and textures, PNG/JPEG decoded with WIC. The floor is a ray hit per pixel instead of triangles, and the shadow is the mesh squashed onto it along the light. 2x2 AA, only shaded on edges. SSE2 and a small thread pool.
+
+## License
+
+MIT
